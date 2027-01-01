@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="StockTracker" />
   <meta name="theme-color" content="#0f172a" />
-  <title>Stock Tracker & AI Agent</title>
+  <title>Stock Tracker AI ($5–$50 Paper Trader)</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -32,7 +32,7 @@
       align-items: center;
       margin-bottom: 14px;
     }
-    h1 { font-size: 1.35rem; margin: 0; }
+    h1 { font-size: 1.3rem; margin: 0; }
     button {
       background: var(--accent);
       color: #0f172a;
@@ -48,6 +48,11 @@
       color: var(--text);
       padding: 6px 10px;
     }
+    button.danger {
+      background: #7f1d1d;
+      color: #fecaca;
+      padding: 6px 10px;
+    }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -56,18 +61,19 @@
       margin-bottom: 14px;
     }
     .label { color: var(--muted); font-size: 0.85rem; }
-    .big-num { font-size: 1.8rem; font-weight: 700; margin: 4px 0 10px; }
+    .big-num { font-size: 1.75rem; font-weight: 700; margin: 4px 0 6px; }
     .row {
       display: flex;
       justify-content: space-between;
       align-items: center;
       padding: 10px 0;
       border-bottom: 1px solid var(--border);
+      gap: 8px;
     }
     .row:last-child { border-bottom: none; }
     .pos { color: var(--green); font-weight: 600; }
     .neg { color: var(--red); font-weight: 600; }
-    input, textarea {
+    input, textarea, select {
       width: 100%;
       padding: 10px;
       border-radius: 8px;
@@ -90,35 +96,58 @@
       line-height: 1.45;
       white-space: pre-wrap;
     }
-    .badge {
-      font-size: 0.75rem;
-      color: var(--muted);
-      margin-top: 6px;
+    .badge { font-size: 0.75rem; color: var(--muted); margin-top: 6px; }
+    .pill {
+      display: inline-block;
+      font-size: 0.7rem;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: #0c4a6e;
+      color: #7dd3fc;
+      margin-left: 6px;
     }
+    .pill.out { background: #334155; color: #94a3b8; }
   </style>
 </head>
 <body>
   <header>
-    <h1>Stock Tracker AI</h1>
-    <button onclick="refreshAll(true)">Refresh</button>
+    <h1>Stock AI ($5–$50)</h1>
+    <button onclick="refreshAll(false)">Refresh</button>
   </header>
 
-  <!-- Monthly Contribution Plan -->
+  <!-- Paper Trading Portfolio -->
   <div class="card">
-    <div class="label">Total Contributed ($20/mo plan)</div>
-    <div class="big-num" id="totalContributed">$20.00</div>
-    <div class="row">
-      <span>Months Invested: <strong id="monthsCount">1</strong></span>
-      <div class="inline-controls">
-        <button class="secondary" onclick="changeMonths(-1)">−</button>
-        <button class="secondary" onclick="changeMonths(1)">+</button>
-      </div>
+    <div class="label">Simulated Portfolio (Paper Money)</div>
+    <div class="big-num" id="totalPortfolioValue">$20.00</div>
+    <div class="label">
+      Cash: <strong id="paperCash">$20.00</strong> • Holdings: <strong id="holdingsValue">$0.00</strong>
     </div>
+    <div class="inline-controls">
+      <button class="secondary" style="flex:1;" onclick="depositMonthly()">+ Deposit $20</button>
+      <button class="danger" onclick="resetPaperPortfolio()">Reset</button>
+    </div>
+
+    <hr style="border: 0; border-top: 1px solid var(--border); margin: 14px 0;" />
+
+    <div class="label">Simulate a Buy (Uses Live Price)</div>
+    <div class="inline-controls">
+      <select id="tradeSymbol" style="margin:0; flex:1.2;"></select>
+      <input id="tradeDollars" type="number" value="20" min="1" step="1" style="margin:0; width:85px;" />
+      <button onclick="simulateBuy()">Buy $</button>
+    </div>
+
+    <div id="holdingsList" style="margin-top: 12px;"></div>
   </div>
 
-  <!-- Live Market Watchlist -->
+  <!-- Live Market Watchlist ($5–$50 Filter) -->
   <div class="card">
-    <div class="label" style="margin-bottom: 8px;">Live Market Quotes</div>
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+      <div class="label">Live Quotes ($5–$50 Target)</div>
+      <label style="font-size:0.8rem; color:var(--muted); display:flex; align-items:center; gap:4px;">
+        <input type="checkbox" id="filterToggle" checked onchange="renderQuotes()" style="width:auto; margin:0;" />
+        $5–$50 only
+      </label>
+    </div>
     <div id="stockList">Loading watchlist…</div>
     <div id="errorMsg" class="error"></div>
     <div class="badge" id="nextCheckLabel">Next auto-update: --</div>
@@ -126,15 +155,15 @@
 
   <!-- Built-in AI Agent & Suggestions -->
   <div class="card">
-    <div class="label">AI Stock Agent (2-Hour Updates & On-Demand)</div>
+    <div class="label">AI Stock Agent ($5–$50 Focus • 2-Hour Loop)</div>
     <button class="full" onclick="runAgentAnalysis()">Get Suggestions Now</button>
     <div id="agentOutput" class="agent-box">Tap "Get Suggestions Now" after adding both API keys below.</div>
     <div class="badge" id="lastAgentRun">Last analysis: Never</div>
 
     <hr style="border: 0; border-top: 1px solid var(--border); margin: 14px 0;" />
 
-    <div class="label">Ask Your Agent Anything</div>
-    <textarea id="agentQuestion" rows="2" placeholder="e.g., Should I split my $20 between VOO and AAPL this month?"></textarea>
+    <div class="label">Ask Your Agent</div>
+    <textarea id="agentQuestion" rows="2" placeholder="e.g., Which $5–$50 stock should I simulate buying with $20?"></textarea>
     <button class="secondary" style="width:100%;" onclick="askAgent()">Send Question</button>
   </div>
 
@@ -150,39 +179,30 @@
 
     <hr style="border: 0; border-top: 1px solid var(--border); margin: 16px 0;" />
 
-    <div class="label">Add Stock Symbol (e.g., NVDA, QQQ)</div>
+    <div class="label">Add Stock Symbol to Watchlist</div>
     <div class="inline-controls">
-      <input id="newSymbol" type="text" placeholder="Ticker symbol" style="margin:0; text-transform: uppercase;" />
+      <input id="newSymbol" type="text" placeholder="Ticker (e.g., T, F, BAC)" style="margin:0; text-transform: uppercase;" />
       <button onclick="addSymbol()">Add</button>
     </div>
   </div>
 
   <script>
-    const MONTHLY_AMOUNT = 20;
+    const MIN_PRICE = 5;
+    const MAX_PRICE = 50;
     const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
-    const GEMINI_MODEL = "gemini-3.5-flash-lite"; // Fast, low-cost model
+    const GEMINI_MODEL = "gemini-3.5-flash-lite";
+    const DEFAULT_SYMBOLS = ["NOK", "F", "T", "CMCSA", "PFE", "CCL", "DVN", "BAC"];
 
     let finnhubKey = localStorage.getItem("finnhub_key") || "";
     let geminiKey = localStorage.getItem("gemini_key") || "";
-    let months = parseInt(localStorage.getItem("months_invested") || "1", 10);
-    let symbols = JSON.parse(localStorage.getItem("watchlist") || '["VOO", "AAPL", "MSFT"]');
+    let symbols = JSON.parse(localStorage.getItem("watchlist") || JSON.stringify(DEFAULT_SYMBOLS));
+    let paperCash = parseFloat(localStorage.getItem("paper_cash") || "20");
+    let holdings = JSON.parse(localStorage.getItem("paper_holdings") || "{}");
     let latestQuotes = [];
     let lastCheckTs = parseInt(localStorage.getItem("last_check_ts") || "0", 10);
 
     document.getElementById("finnhubKeyInput").value = finnhubKey;
     document.getElementById("geminiKeyInput").value = geminiKey;
-
-    function updatePlanUI() {
-      document.getElementById("monthsCount").textContent = months;
-      document.getElementById("totalContributed").textContent =
-        `$${(months * MONTHLY_AMOUNT).toFixed(2)}`;
-      localStorage.setItem("months_invested", months);
-    }
-
-    function changeMonths(delta) {
-      months = Math.max(1, months + delta);
-      updatePlanUI();
-    }
 
     function saveKeys() {
       finnhubKey = document.getElementById("finnhubKeyInput").value.trim();
@@ -203,60 +223,168 @@
       }
     }
 
-    async function fetchQuotes() {
-      const listEl = document.getElementById("stockList");
-      const errorEl = document.getElementById("errorMsg");
-      errorEl.textContent = "";
+    function depositMonthly() {
+      paperCash += 20;
+      localStorage.setItem("paper_cash", paperCash.toFixed(2));
+      renderPaperPortfolio();
+    }
 
-      if (!finnhubKey) {
-        listEl.innerHTML = `<div class="label">Enter your Finnhub API key below to load live prices.</div>`;
-        return false;
+    function resetPaperPortfolio() {
+      if (!confirm("Reset paper cash to $20 and clear simulated holdings?")) return;
+      paperCash = 20;
+      holdings = {};
+      localStorage.setItem("paper_cash", "20");
+      localStorage.setItem("paper_holdings", "{}");
+      renderPaperPortfolio();
+    }
+
+    function simulateBuy() {
+      const sym = document.getElementById("tradeSymbol").value;
+      const dollars = parseFloat(document.getElementById("tradeDollars").value);
+      const quote = latestQuotes.find(q => q.symbol === sym);
+
+      if (!quote || quote.price <= 0) {
+        alert("Refresh live prices first so the app knows the current share price.");
+        return;
+      }
+      if (isNaN(dollars) || dollars <= 0 || dollars > paperCash) {
+        alert(`Enter a valid amount up to $${paperCash.toFixed(2)}.`);
+        return;
       }
 
-      listEl.innerHTML = `<div class="label">Fetching live prices…</div>`;
-      latestQuotes = [];
+      const sharesBought = dollars / quote.price;
+      if (!holdings[sym]) holdings[sym] = { shares: 0, cost: 0 };
+      holdings[sym].shares += sharesBought;
+      holdings[sym].cost += dollars;
+      paperCash -= dollars;
+
+      localStorage.setItem("paper_cash", paperCash.toFixed(2));
+      localStorage.setItem("paper_holdings", JSON.stringify(holdings));
+      renderPaperPortfolio();
+    }
+
+    function simulateSellAll(sym) {
+      const quote = latestQuotes.find(q => q.symbol === sym);
+      if (!quote || !holdings[sym]) return;
+      paperCash += holdings[sym].shares * quote.price;
+      delete holdings[sym];
+      localStorage.setItem("paper_cash", paperCash.toFixed(2));
+      localStorage.setItem("paper_holdings", JSON.stringify(holdings));
+      renderPaperPortfolio();
+    }
+
+    function syncTradeDropdown() {
+      const sel = document.getElementById("tradeSymbol");
+      const inRange = latestQuotes.filter(q => q.price >= MIN_PRICE && q.price <= MAX_PRICE).map(q => q.symbol);
+      const list = inRange.length ? inRange : symbols;
+      sel.innerHTML = list.map(s => `<option value="${s}">${s}</option>`).join("");
+    }
+
+    function renderPaperPortfolio() {
+      syncTradeDropdown();
+      document.getElementById("paperCash").textContent = `$${paperCash.toFixed(2)}`;
+      const list = document.getElementById("holdingsList");
+      let totalHoldings = 0;
       let html = "";
+
+      for (const [sym, pos] of Object.entries(holdings)) {
+        const quote = latestQuotes.find(q => q.symbol === sym);
+        const livePrice = quote ? quote.price : (pos.cost / pos.shares);
+        const value = pos.shares * livePrice;
+        const pl = value - pos.cost;
+        const cls = pl >= 0 ? "pos" : "neg";
+        totalHoldings += value;
+
+        html += `
+          <div class="row">
+            <div>
+              <strong>${sym}</strong>
+              <div class="label">${pos.shares.toFixed(4)} sh @ avg $${(pos.cost / pos.shares).toFixed(2)}</div>
+            </div>
+            <div style="text-align:right">
+              <div>$${value.toFixed(2)}</div>
+              <div class="${cls}" style="font-size:0.8rem">${pl >= 0 ? "+" : ""}$${pl.toFixed(2)}</div>
+            </div>
+            <button class="secondary" onclick="simulateSellAll('${sym}')">Sell</button>
+          </div>`;
+      }
+
+      document.getElementById("holdingsValue").textContent = `$${totalHoldings.toFixed(2)}`;
+      document.getElementById("totalPortfolioValue").textContent = `$${(paperCash + totalHoldings).toFixed(2)}`;
+      list.innerHTML = html || `<div class="label">No simulated positions yet. Pick a ticker and tap Buy $.</div>`;
+    }
+
+    function renderQuotes() {
+      const listEl = document.getElementById("stockList");
+      const filterOnly = document.getElementById("filterToggle").checked;
+      if (!latestQuotes.length) {
+        listEl.innerHTML = finnhubKey
+          ? `<div class="label">Tap Refresh to load quotes.</div>`
+          : `<div class="label">Enter your Finnhub API key below to load live prices.</div>`;
+        return;
+      }
+
+      const shown = filterOnly
+        ? latestQuotes.filter(q => q.price >= MIN_PRICE && q.price <= MAX_PRICE)
+        : latestQuotes;
+
+      listEl.innerHTML = shown.map(q => {
+        const pct = q.changePct;
+        const cls = pct >= 0 ? "pos" : "neg";
+        const inBand = q.price >= MIN_PRICE && q.price <= MAX_PRICE;
+        return `
+          <div class="row">
+            <div>
+              <strong>${q.symbol}</strong>
+              <span class="pill ${inBand ? "" : "out"}">${inBand ? "$5–$50" : "Outside range"}</span>
+            </div>
+            <div style="text-align:right">
+              <div>$${q.price.toFixed(2)}</div>
+              <div class="${cls}" style="font-size:0.85rem">${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%</div>
+            </div>
+          </div>`;
+      }).join("") || `<div class="label">No watchlist stocks currently priced between $5 and $50.</div>`;
+    }
+
+    async function fetchQuotes() {
+      const errorEl = document.getElementById("errorMsg");
+      errorEl.textContent = "";
+      if (!finnhubKey) { renderQuotes(); return false; }
+
+      document.getElementById("stockList").innerHTML = `<div class="label">Fetching live prices…</div>`;
+      latestQuotes = [];
 
       for (const symbol of symbols) {
         try {
           const res = await fetch(`https://finnhub.io/api/v1/quote?symbol=${symbol}&token=${finnhubKey}`);
           const data = await res.json();
           if (data.c && data.c > 0) {
-            const pct = data.dp ?? 0;
-            const cls = pct >= 0 ? "pos" : "neg";
-            const sign = pct >= 0 ? "+" : "";
-            latestQuotes.push({ symbol, price: data.c, changePct: pct, high: data.h, low: data.l, prevClose: data.pc });
-            html += `
-              <div class="row">
-                <strong>${symbol}</strong>
-                <div style="text-align:right">
-                  <div>$${data.c.toFixed(2)}</div>
-                  <div class="${cls}" style="font-size:0.85rem">${sign}${pct.toFixed(2)}%</div>
-                </div>
-              </div>`;
-          } else {
-            html += `<div class="row"><strong>${symbol}</strong><span class="label">No data</span></div>`;
+            latestQuotes.push({
+              symbol,
+              price: data.c,
+              changePct: data.dp ?? 0,
+              high: data.h,
+              low: data.l
+            });
           }
         } catch (err) {
           errorEl.textContent = `Error loading ${symbol}: ${err.message}`;
         }
       }
 
-      listEl.innerHTML = html || `<div class="label">No symbols in watchlist.</div>`;
       lastCheckTs = Date.now();
       localStorage.setItem("last_check_ts", lastCheckTs);
       updateNextCheckLabel();
+      renderQuotes();
+      renderPaperPortfolio();
       return latestQuotes.length > 0;
     }
 
     function updateNextCheckLabel() {
       const el = document.getElementById("nextCheckLabel");
-      if (!lastCheckTs) {
-        el.textContent = "Next auto-update: waiting for first refresh";
-        return;
-      }
+      if (!lastCheckTs) return;
       const nextTime = new Date(lastCheckTs + TWO_HOURS_MS);
-      el.textContent = `Last quote update: ${new Date(lastCheckTs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} • Next auto-check: ${nextTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+      el.textContent = `Last update: ${new Date(lastCheckTs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} • Next auto-check: ${nextTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
     }
 
     async function callGemini(promptText) {
@@ -265,9 +393,8 @@
           "Add your Gemini API key from aistudio.google.com below to enable the AI agent.";
         return;
       }
-
       const out = document.getElementById("agentOutput");
-      out.textContent = "Analyzing live watchlist…";
+      out.textContent = "Analyzing $5–$50 watchlist & paper portfolio…";
 
       try {
         const res = await fetch(
@@ -275,9 +402,7 @@
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: promptText }] }]
-            })
+            body: JSON.stringify({ contents: [{ parts: [{ text: promptText }] }] })
           }
         );
         const data = await res.json();
@@ -295,24 +420,30 @@
     }
 
     async function runAgentAnalysis() {
-      if (latestQuotes.length === 0) {
+      if (!latestQuotes.length) {
         const ok = await fetchQuotes();
         if (!ok) return;
       }
-      const snapshot = latestQuotes
-        .map(q => `${q.symbol}: $${q.price.toFixed(2)} (${q.changePct >= 0 ? "+" : ""}${q.changePct.toFixed(2)}%, Day Range $${q.low.toFixed(2)}–$${q.high.toFixed(2)})`)
-        .join("\n");
+      const inRange = latestQuotes.filter(q => q.price >= MIN_PRICE && q.price <= MAX_PRICE);
+      const snapshot = inRange
+        .map(q => `${q.symbol}: $${q.price.toFixed(2)} (${q.changePct >= 0 ? "+" : ""}${q.changePct.toFixed(2)}%)`)
+        .join("\n") || "None currently in $5–$50 range.";
 
-      const prompt = `You are a concise, risk-aware stock research assistant inside a personal mobile PWA.
-The user invests $${MONTHLY_AMOUNT}/month (${months} months invested so far, $${months * MONTHLY_AMOUNT} contributed).
-Live watchlist snapshot:
+      const posSummary = Object.entries(holdings)
+        .map(([s, p]) => `${s}: ${p.shares.toFixed(4)} sh (cost $${p.cost.toFixed(2)})`)
+        .join(", ") || "None yet.";
+
+      const prompt = `You are a concise, risk-aware paper-trading assistant inside a mobile PWA.
+The user focuses strictly on stocks priced between $5 and $50/share.
+Paper cash available: $${paperCash.toFixed(2)}. Current simulated holdings: ${posSummary}
+Live $5–$50 watchlist snapshot:
 ${snapshot}
 
-Provide:
+Give:
 1. A brief 2-hour market check summary.
-2. Clear, neutral buy/hold/trim considerations for each ticker (remind the user these are suggestions to review, not guaranteed returns or automatic trades).
-3. One practical next step for deploying or holding their $20/month contribution.
-Keep the response short and easy to read on an iPhone.`;
+2. Clear simulated buy/hold/sell ideas strictly from the $5–$50 list above.
+3. One concrete paper-trade test step for their available cash.
+Remind briefly that these are simulated suggestions for review, not guaranteed returns.`;
 
       await callGemini(prompt);
     }
@@ -320,26 +451,24 @@ Keep the response short and easy to read on an iPhone.`;
     async function askAgent() {
       const q = document.getElementById("agentQuestion").value.trim();
       if (!q) return;
-      const snapshot = latestQuotes.length
-        ? latestQuotes.map(s => `${s.symbol}: $${s.price.toFixed(2)} (${s.changePct.toFixed(2)}%)`).join(", ")
-        : "No live prices loaded yet.";
+      const inRange = latestQuotes
+        .filter(s => s.price >= MIN_PRICE && s.price <= MAX_PRICE)
+        .map(s => `${s.symbol}: $${s.price.toFixed(2)} (${s.changePct.toFixed(2)}%)`)
+        .join(", ") || "No $5–$50 quotes loaded yet.";
 
-      const prompt = `You are a concise stock research assistant in a mobile PWA for a $${MONTHLY_AMOUNT}/month investor.
-Current watchlist prices: ${snapshot}
-User question: ${q}
-Give a clear, practical answer in under 150 words. Note risks briefly.`;
+      const prompt = `You are a concise stock research assistant focused on $5–$50/share stocks.
+Paper cash: $${paperCash.toFixed(2)}. Live $5–$50 prices: ${inRange}.
+Question: ${q}
+Reply in under 140 words with brief risk context.`;
 
       await callGemini(prompt);
     }
 
     async function refreshAll(runAi = false) {
       const ok = await fetchQuotes();
-      if (runAi && ok && geminiKey) {
-        await runAgentAnalysis();
-      }
+      if (runAi && ok && geminiKey) await runAgentAnalysis();
     }
 
-    // Check every 2 hours while open, and on reopen if 2+ hours have elapsed
     function checkSchedule() {
       if (finnhubKey && Date.now() - lastCheckTs >= TWO_HOURS_MS) {
         refreshAll(Boolean(geminiKey));
@@ -347,16 +476,13 @@ Give a clear, practical answer in under 150 words. Note risks briefly.`;
     }
 
     setInterval(checkSchedule, 60 * 1000);
-    document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) checkSchedule();
-    });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) checkSchedule(); });
 
-    updatePlanUI();
+    renderPaperPortfolio();
+    renderQuotes();
     updateNextCheckLabel();
     checkSchedule();
-    if (finnhubKey && latestQuotes.length === 0) {
-      fetchQuotes();
-    }
+    if (finnhubKey && !latestQuotes.length) fetchQuotes();
   </script>
 </body>
 </html>
