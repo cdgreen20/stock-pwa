@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="StockTracker" />
   <meta name="theme-color" content="#0f172a" />
-  <title>Stock Tracker PWA</title>
+  <title>Stock Tracker & AI Agent</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -22,7 +22,7 @@
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body {
       margin: 0;
-      padding: env(safe-area-inset-top, 20px) 16px env(safe-area-inset-bottom, 24px);
+      padding: env(safe-area-inset-top, 20px) 16px env(safe-area-inset-bottom, 28px);
       background: var(--bg);
       color: var(--text);
     }
@@ -30,9 +30,9 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
     }
-    h1 { font-size: 1.4rem; margin: 0; }
+    h1 { font-size: 1.35rem; margin: 0; }
     button {
       background: var(--accent);
       color: #0f172a;
@@ -42,6 +42,7 @@
       font-weight: 600;
       cursor: pointer;
     }
+    button.full { width: 100%; padding: 12px; font-size: 0.95rem; margin-top: 8px; }
     button.secondary {
       background: var(--border);
       color: var(--text);
@@ -66,7 +67,7 @@
     .row:last-child { border-bottom: none; }
     .pos { color: var(--green); font-weight: 600; }
     .neg { color: var(--red); font-weight: 600; }
-    input {
+    input, textarea {
       width: 100%;
       padding: 10px;
       border-radius: 8px;
@@ -75,15 +76,31 @@
       color: var(--text);
       margin-top: 6px;
       margin-bottom: 10px;
+      font-size: 0.95rem;
     }
     .inline-controls { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
     .error { color: var(--red); font-size: 0.85rem; margin-top: 8px; }
+    .agent-box {
+      background: #0b1220;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-top: 10px;
+      font-size: 0.9rem;
+      line-height: 1.45;
+      white-space: pre-wrap;
+    }
+    .badge {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 6px;
+    }
   </style>
 </head>
 <body>
   <header>
-    <h1>Stock Tracker</h1>
-    <button onclick="fetchQuotes()">Refresh</button>
+    <h1>Stock Tracker AI</h1>
+    <button onclick="refreshAll(true)">Refresh</button>
   </header>
 
   <!-- Monthly Contribution Plan -->
@@ -104,13 +121,32 @@
     <div class="label" style="margin-bottom: 8px;">Live Market Quotes</div>
     <div id="stockList">Loading watchlist…</div>
     <div id="errorMsg" class="error"></div>
+    <div class="badge" id="nextCheckLabel">Next auto-update: --</div>
   </div>
 
-  <!-- Add Ticker / API Key Settings -->
+  <!-- Built-in AI Agent & Suggestions -->
   <div class="card">
-    <div class="label">Finnhub API Key (Free at finnhub.io)</div>
-    <input id="apiKeyInput" type="password" placeholder="Paste your Finnhub API key" />
-    <button onclick="saveApiKey()">Save Key & Load Prices</button>
+    <div class="label">AI Stock Agent (2-Hour Updates & On-Demand)</div>
+    <button class="full" onclick="runAgentAnalysis()">Get Suggestions Now</button>
+    <div id="agentOutput" class="agent-box">Tap "Get Suggestions Now" after adding both API keys below.</div>
+    <div class="badge" id="lastAgentRun">Last analysis: Never</div>
+
+    <hr style="border: 0; border-top: 1px solid var(--border); margin: 14px 0;" />
+
+    <div class="label">Ask Your Agent Anything</div>
+    <textarea id="agentQuestion" rows="2" placeholder="e.g., Should I split my $20 between VOO and AAPL this month?"></textarea>
+    <button class="secondary" style="width:100%;" onclick="askAgent()">Send Question</button>
+  </div>
+
+  <!-- API Keys & Watchlist Settings -->
+  <div class="card">
+    <div class="label">Finnhub API Key (finnhub.io)</div>
+    <input id="finnhubKeyInput" type="password" placeholder="Paste your Finnhub API key" />
+
+    <div class="label">Gemini API Key (aistudio.google.com)</div>
+    <input id="geminiKeyInput" type="password" placeholder="Paste your Gemini API key" />
+
+    <button class="full" onclick="saveKeys()">Save Keys & Start 2-Hour Loop</button>
 
     <hr style="border: 0; border-top: 1px solid var(--border); margin: 16px 0;" />
 
@@ -122,12 +158,19 @@
   </div>
 
   <script>
-    let apiKey = localStorage.getItem("finnhub_key") || "";
+    const MONTHLY_AMOUNT = 20;
+    const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
+    const GEMINI_MODEL = "gemini-3.5-flash-lite"; // Fast, low-cost model
+
+    let finnhubKey = localStorage.getItem("finnhub_key") || "";
+    let geminiKey = localStorage.getItem("gemini_key") || "";
     let months = parseInt(localStorage.getItem("months_invested") || "1", 10);
     let symbols = JSON.parse(localStorage.getItem("watchlist") || '["VOO", "AAPL", "MSFT"]');
-    const MONTHLY_AMOUNT = 20;
+    let latestQuotes = [];
+    let lastCheckTs = parseInt(localStorage.getItem("last_check_ts") || "0", 10);
 
-    document.getElementById("apiKeyInput").value = apiKey;
+    document.getElementById("finnhubKeyInput").value = finnhubKey;
+    document.getElementById("geminiKeyInput").value = geminiKey;
 
     function updatePlanUI() {
       document.getElementById("monthsCount").textContent = months;
@@ -141,10 +184,12 @@
       updatePlanUI();
     }
 
-    function saveApiKey() {
-      apiKey = document.getElementById("apiKeyInput").value.trim();
-      localStorage.setItem("finnhub_key", apiKey);
-      fetchQuotes();
+    function saveKeys() {
+      finnhubKey = document.getElementById("finnhubKeyInput").value.trim();
+      geminiKey = document.getElementById("geminiKeyInput").value.trim();
+      localStorage.setItem("finnhub_key", finnhubKey);
+      localStorage.setItem("gemini_key", geminiKey);
+      refreshAll(true);
     }
 
     function addSymbol() {
@@ -163,22 +208,24 @@
       const errorEl = document.getElementById("errorMsg");
       errorEl.textContent = "";
 
-      if (!apiKey) {
-        listEl.innerHTML = `<div class="label">Enter your free Finnhub API key below to load live prices.</div>`;
-        return;
+      if (!finnhubKey) {
+        listEl.innerHTML = `<div class="label">Enter your Finnhub API key below to load live prices.</div>`;
+        return false;
       }
 
       listEl.innerHTML = `<div class="label">Fetching live prices…</div>`;
+      latestQuotes = [];
       let html = "";
 
       for (const symbol of symbols) {
         try {
-          const res = await fetch(`https://finnhub.io/api/v1/quote?symbol=${symbol}&token=${apiKey}`);
+          const res = await fetch(`https://finnhub.io/api/v1/quote?symbol=${symbol}&token=${finnhubKey}`);
           const data = await res.json();
           if (data.c && data.c > 0) {
             const pct = data.dp ?? 0;
             const cls = pct >= 0 ? "pos" : "neg";
             const sign = pct >= 0 ? "+" : "";
+            latestQuotes.push({ symbol, price: data.c, changePct: pct, high: data.h, low: data.l, prevClose: data.pc });
             html += `
               <div class="row">
                 <strong>${symbol}</strong>
@@ -196,10 +243,120 @@
       }
 
       listEl.innerHTML = html || `<div class="label">No symbols in watchlist.</div>`;
+      lastCheckTs = Date.now();
+      localStorage.setItem("last_check_ts", lastCheckTs);
+      updateNextCheckLabel();
+      return latestQuotes.length > 0;
     }
 
+    function updateNextCheckLabel() {
+      const el = document.getElementById("nextCheckLabel");
+      if (!lastCheckTs) {
+        el.textContent = "Next auto-update: waiting for first refresh";
+        return;
+      }
+      const nextTime = new Date(lastCheckTs + TWO_HOURS_MS);
+      el.textContent = `Last quote update: ${new Date(lastCheckTs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} • Next auto-check: ${nextTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    }
+
+    async function callGemini(promptText) {
+      if (!geminiKey) {
+        document.getElementById("agentOutput").textContent =
+          "Add your Gemini API key from aistudio.google.com below to enable the AI agent.";
+        return;
+      }
+
+      const out = document.getElementById("agentOutput");
+      out.textContent = "Analyzing live watchlist…";
+
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${geminiKey}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: promptText }] }]
+            })
+          }
+        );
+        const data = await res.json();
+        const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (reply) {
+          out.textContent = reply;
+          document.getElementById("lastAgentRun").textContent =
+            `Last analysis: ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+        } else {
+          out.textContent = `API error: ${data?.error?.message || "No response received."}`;
+        }
+      } catch (err) {
+        out.textContent = `Network error: ${err.message}`;
+      }
+    }
+
+    async function runAgentAnalysis() {
+      if (latestQuotes.length === 0) {
+        const ok = await fetchQuotes();
+        if (!ok) return;
+      }
+      const snapshot = latestQuotes
+        .map(q => `${q.symbol}: $${q.price.toFixed(2)} (${q.changePct >= 0 ? "+" : ""}${q.changePct.toFixed(2)}%, Day Range $${q.low.toFixed(2)}–$${q.high.toFixed(2)})`)
+        .join("\n");
+
+      const prompt = `You are a concise, risk-aware stock research assistant inside a personal mobile PWA.
+The user invests $${MONTHLY_AMOUNT}/month (${months} months invested so far, $${months * MONTHLY_AMOUNT} contributed).
+Live watchlist snapshot:
+${snapshot}
+
+Provide:
+1. A brief 2-hour market check summary.
+2. Clear, neutral buy/hold/trim considerations for each ticker (remind the user these are suggestions to review, not guaranteed returns or automatic trades).
+3. One practical next step for deploying or holding their $20/month contribution.
+Keep the response short and easy to read on an iPhone.`;
+
+      await callGemini(prompt);
+    }
+
+    async function askAgent() {
+      const q = document.getElementById("agentQuestion").value.trim();
+      if (!q) return;
+      const snapshot = latestQuotes.length
+        ? latestQuotes.map(s => `${s.symbol}: $${s.price.toFixed(2)} (${s.changePct.toFixed(2)}%)`).join(", ")
+        : "No live prices loaded yet.";
+
+      const prompt = `You are a concise stock research assistant in a mobile PWA for a $${MONTHLY_AMOUNT}/month investor.
+Current watchlist prices: ${snapshot}
+User question: ${q}
+Give a clear, practical answer in under 150 words. Note risks briefly.`;
+
+      await callGemini(prompt);
+    }
+
+    async function refreshAll(runAi = false) {
+      const ok = await fetchQuotes();
+      if (runAi && ok && geminiKey) {
+        await runAgentAnalysis();
+      }
+    }
+
+    // Check every 2 hours while open, and on reopen if 2+ hours have elapsed
+    function checkSchedule() {
+      if (finnhubKey && Date.now() - lastCheckTs >= TWO_HOURS_MS) {
+        refreshAll(Boolean(geminiKey));
+      }
+    }
+
+    setInterval(checkSchedule, 60 * 1000);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) checkSchedule();
+    });
+
     updatePlanUI();
-    fetchQuotes();
+    updateNextCheckLabel();
+    checkSchedule();
+    if (finnhubKey && latestQuotes.length === 0) {
+      fetchQuotes();
+    }
   </script>
 </body>
 </html>
